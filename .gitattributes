@@ -1,0 +1,2 @@
+# LF sempre: scripts com shebang quebram em Linux se saírem com CRLF.
+* text=auto eol=lf
