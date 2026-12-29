@@ -1,5 +1,6 @@
 import type { AzureDevOps, PullRequest } from '../clients/azure-devops.ts';
 import { errorMessage, log } from '../shared/log.ts';
+import { failureFor, mustWait, registerFailure } from '../shared/retry.ts';
 import { approvalComment, fixedReply, partialReply, withdrawnReply } from './comments.ts';
 import type { RepliesByItem } from './prompts.ts';
 import type { Publisher } from './publisher.ts';
@@ -8,8 +9,6 @@ import type { Verdict } from './schemas.ts';
 import type { ReviewItem, StateStore, TrackedPullRequest } from './state.ts';
 import { hasLine } from './workspace.ts';
 import type { Workspace, WorkspaceFactory } from './workspace.ts';
-
-const MAX_RETRY_MINUTES = 60;
 
 interface PullRequestFlowDeps {
   azure: AzureDevOps;
@@ -51,10 +50,9 @@ export class PullRequestFlow {
     const fingerprint = `${commit}:${replies.map((reply) => reply.key).sort().join(',')}`;
     if (pr.phase === 'waiting' && pr.fingerprint === fingerprint) return;
 
-    // Novidade no PR zera a contagem de falhas.
-    const failure = pr.failure?.fingerprint === fingerprint ? pr.failure : { fingerprint, count: 0, retryAt: 0 };
+    const failure = failureFor(pr.failure, fingerprint);
     pr.failure = failure;
-    if (failure.count >= maxAttempts || Date.now() < failure.retryAt) return;
+    if (mustWait(failure, maxAttempts)) return;
 
     pr.phase = 'reviewing';
     state.save();
@@ -64,8 +62,7 @@ export class PullRequestFlow {
       pr.failure = undefined;
       state.save();
     } catch (error) {
-      failure.count++;
-      failure.retryAt = Date.now() + Math.min(MAX_RETRY_MINUTES, 2 ** failure.count) * 60_000;
+      registerFailure(failure);
       state.save();
       const limit = failure.count >= maxAttempts ? ' Limite de tentativas atingido; aguardando commit ou resposta nova.' : '';
       throw new Error(`PR ${pr.id}: ${errorMessage(error)}.${limit}`);
