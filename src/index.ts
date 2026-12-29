@@ -4,7 +4,7 @@ import { createServer } from './server.ts';
 import { errorMessage, log } from './shared/log.ts';
 
 const config = loadConfig();
-const { tasks } = createApp(config);
+const { tasks, fixes } = createApp(config);
 
 let running = false;
 let runAgain = false;
@@ -18,10 +18,12 @@ async function wake(): Promise<void> {
   running = true;
   do {
     runAgain = false;
-    try {
-      await tasks.runCycle();
-    } catch (error) {
-      log(`ERRO no ciclo: ${errorMessage(error)}`);
+    for (const flow of [tasks, fixes]) {
+      try {
+        await flow.runCycle();
+      } catch (error) {
+        log(`ERRO no ciclo: ${errorMessage(error)}`);
+      }
     }
   } while (runAgain);
   running = false;
