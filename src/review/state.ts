@@ -1,6 +1,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import type { PullRequestRef, ThreadStatus } from '../clients/azure-devops.ts';
+import type { Failure } from '../shared/retry.ts';
 import type { Finding } from './schemas.ts';
 
 /** Um apontamento já validado, acompanhado até ser resolvido no PR. */
@@ -31,7 +32,7 @@ export interface TrackedPullRequest extends PullRequestRef {
   fingerprint?: string;
   /** Commit aprovado. */
   commit?: string;
-  failure?: { fingerprint: string; count: number; retryAt: number };
+  failure?: Failure;
 }
 
 export interface TrackedTask {
@@ -40,20 +41,33 @@ export interface TrackedTask {
   prs: TrackedPullRequest[];
 }
 
+/** Andamento das correções em um PR do usuário. */
+export interface FixProgress {
+  /** Comentários já tratados, como "thread.comentário". */
+  handled: string[];
+  /** Respostas ainda não enviadas ao Azure. */
+  pendingReplies: { threadId: number; answeredCommentId: number; content: string }[];
+  failure?: Failure;
+}
+
 /** Estado em arquivo JSON, com gravação atômica. Uma única instância do serviço deve usá-lo. */
 export class StateStore {
   readonly tasks: Record<string, TrackedTask>;
+  /** Por chave do PR. */
+  readonly fixes: Record<string, FixProgress>;
   private readonly file: string;
 
   constructor(file: string) {
     this.file = file;
     fs.mkdirSync(path.dirname(file), { recursive: true });
-    this.tasks = fs.existsSync(file) ? JSON.parse(fs.readFileSync(file, 'utf8')).tasks : {};
+    const saved = fs.existsSync(file) ? JSON.parse(fs.readFileSync(file, 'utf8')) : {};
+    this.tasks = saved.tasks ?? {};
+    this.fixes = saved.fixes ?? {};
   }
 
   save(): void {
     const temporary = `${this.file}.tmp`;
-    fs.writeFileSync(temporary, JSON.stringify({ tasks: this.tasks }, null, 2));
+    fs.writeFileSync(temporary, JSON.stringify({ tasks: this.tasks, fixes: this.fixes }, null, 2));
     fs.renameSync(temporary, this.file);
   }
 }
