@@ -24,12 +24,10 @@ interface Options {
   code?: string;
 }
 
-type FakeThread = Thread & { status?: string; threadContext?: { filePath: string } };
-
 /** Sobe ClickUp, Azure e um repositório git locais, e o serviço apontado para eles. */
 export async function startFakeServices(t: TestContext, { linkOn = 'parent', dryRun = false, code = 'BUG\n' }: Options = {}) {
   const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'cr-test-'));
-  const commit = createRepository(tmp);
+  const { commit, git } = createRepository(tmp);
 
   const tasks: Record<string, ClickUpTask> = {
     rev: { id: 'rev', name: '[Code Review] Preços', parent: 'pai', assignees: [{ id: ME }], status: { status: 'planning' }, description: '' },
@@ -42,15 +40,19 @@ export async function startFakeServices(t: TestContext, { linkOn = 'parent', dry
     sourceRefName: 'refs/heads/feature',
     targetRefName: 'refs/heads/main',
     lastMergeSourceCommit: { commitId: commit(code) },
+    createdBy: { id: 'bot', displayName: 'João', uniqueName: 'joao@acme.com' },
   };
   /** O que o serviço escreveu nos sistemas externos. */
-  const written = { statuses: [] as string[], votes: [] as number[], threads: [] as FakeThread[] };
+  const written = { statuses: [] as string[], votes: [] as number[], threads: [] as Thread[] };
 
   const server = http.createServer(async (req, res) => {
     let raw = '';
     for await (const chunk of req) raw += chunk;
-    const route = decodeURIComponent(new URL(req.url!, 'http://x').pathname);
-    const response = answer(req.method!, route, raw ? JSON.parse(raw) : {});
+    const { pathname, searchParams } = new URL(req.url!, 'http://x');
+    const route = decodeURIComponent(pathname);
+    const response = route === '/cu/team/1/task'
+      ? { tasks: Object.values(tasks).filter((task) => task.status?.status === searchParams.get('statuses[]')), last_page: true }
+      : answer(req.method!, route, raw ? JSON.parse(raw) : {});
     if (response === undefined) res.statusCode = 404;
     res.setHeader('content-type', 'application/json');
     res.end(JSON.stringify(response ?? { route }));
@@ -62,9 +64,6 @@ export async function startFakeServices(t: TestContext, { linkOn = 'parent', dry
 
   function answerClickUp(method: string, route: string, body: any): unknown {
     if (route === '/cu/user') return { user: { id: ME } };
-    if (route === '/cu/team/1/task') {
-      return { tasks: Object.values(tasks).filter((task) => task.status?.status === 'planning'), last_page: true };
-    }
     const [, taskId, isComments] = route.match(/^\/cu\/task\/(\w+)(\/comment)?$/) ?? [];
     if (!taskId) return undefined;
     if (isComments) return { comments: comments[taskId] };
@@ -123,6 +122,8 @@ export async function startFakeServices(t: TestContext, { linkOn = 'parent', dry
   return {
     tasks,
     written,
+    pr,
+    git,
     app: createApp(loadConfig()),
     /** Simula um reinício: relê o estado do disco. */
     restart() { this.app = createApp(loadConfig()); },
@@ -130,6 +131,13 @@ export async function startFakeServices(t: TestContext, { linkOn = 'parent', dry
     /** Alguém envia um commit para a branch do PR. */
     push(content: string) { pr.lastMergeSourceCommit = { commitId: commit(content) }; },
     commentLink() { comments.rev.push(LINK_COMMENT); },
+    /** Alguém abre uma thread no PR. Devolve o id dela. */
+    openThread(author: string, content: string, status = 'active') {
+      const id = written.threads.length + 1;
+      written.threads.push({ id, status, threadContext: { filePath: '/app.js', rightFileStart: { line: 1 } }, comments: [] });
+      this.replyAs(author, id, content);
+      return id;
+    },
     /** Alguém responde em uma thread do PR. */
     replyAs(author: string, threadId: number, content: string) {
       const thread = written.threads[threadId - 1];
@@ -138,8 +146,8 @@ export async function startFakeServices(t: TestContext, { linkOn = 'parent', dry
   };
 }
 
-/** Repositório com main e feature. Devolve a função que cria commits na feature. */
-function createRepository(root: string): (content: string) => string {
+/** Repositório com main e feature. `commit` cria commits na feature. */
+function createRepository(root: string) {
   // O caminho local usa %20, igual à URL do Azure.
   const repo = path.join(root, 'git', 'Meu%20Projeto', '_git', 'loja');
   fs.mkdirSync(repo, { recursive: true });
@@ -152,7 +160,8 @@ function createRepository(root: string): (content: string) => string {
     return git('rev-parse', 'HEAD');
   };
   git('init', '-q', '-b', 'main');
+  git('config', 'receive.denyCurrentBranch', 'updateInstead'); // aceita push na branch aberta
   commit('ok\n');
   git('checkout', '-qb', 'feature');
-  return commit;
+  return { commit, git };
 }
