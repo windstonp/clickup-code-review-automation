@@ -1,9 +1,9 @@
-import type { AzureDevOps, PullRequestRef } from '../clients/azure-devops.ts';
+import type { AzureDevOps } from '../clients/azure-devops.ts';
 import { statusOf } from '../clients/clickup.ts';
-import type { ClickUp, ClickUpTask } from '../clients/clickup.ts';
-import { extractPullRequests } from '../clients/pull-request-links.ts';
+import type { ClickUp } from '../clients/clickup.ts';
 import type { Config } from '../config.ts';
-import { errorMessage, log } from '../shared/log.ts';
+import { log, logFailure } from '../shared/log.ts';
+import { findActivePullRequests } from './find-pull-requests.ts';
 import type { PullRequestFlow } from './pull-request-flow.ts';
 import type { StateStore, TrackedTask } from './state.ts';
 
@@ -38,9 +38,9 @@ export class TaskFlow {
   }
 
   private async start(taskId: string): Promise<void> {
-    const { config, clickup, state } = this.deps;
+    const { config, clickup, azure, state } = this.deps;
     const task = await clickup.getTask(taskId);
-    const prs = await this.findActivePullRequests(task);
+    const prs = await findActivePullRequests(task, clickup, azure);
     if (!prs.length) return log(`Task ${taskId} aguardando link de PR ativo: ${task.name}`);
 
     // Se a task voltou para planning, mantém os itens já comentados para não duplicar.
@@ -83,34 +83,5 @@ export class TaskFlow {
   private stopTracking(task: TrackedTask): void {
     task.active = false;
     this.deps.state.save();
-  }
-
-  /** Procura o PR primeiro na própria task de review e, se não houver, na task pai. */
-  private async findActivePullRequests(task: ClickUpTask): Promise<PullRequestRef[]> {
-    const { clickup, azure } = this.deps;
-    let linked = await this.findLinks(task);
-    if (!linked.length && task.parent) linked = await this.findLinks(await clickup.getTask(task.parent));
-
-    const active: PullRequestRef[] = [];
-    for (const pr of linked) {
-      const { status } = await azure.getPullRequest(pr);
-      if (status === 'active') active.push(pr);
-      else log(`PR ${pr.id} ignorado: não está ativo`);
-    }
-    return active;
-  }
-
-  private async findLinks(task: ClickUpTask): Promise<PullRequestRef[]> {
-    const { config, clickup } = this.deps;
-    return extractPullRequests(await clickup.getSearchableText(task), config.azure.organization);
-  }
-}
-
-/** A falha de uma task não impede as outras; ela é tentada de novo no próximo ciclo. */
-async function logFailure(taskId: string, action: () => Promise<void>): Promise<void> {
-  try {
-    await action();
-  } catch (error) {
-    log(`ERRO na task ${taskId}: ${errorMessage(error)}`);
   }
 }
