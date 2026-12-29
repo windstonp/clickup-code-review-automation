@@ -1,0 +1,12 @@
+services:
+  code-review:
+    build: .
+    env_file: .env
+    init: true
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:50000:3000"
+    volumes:
+      - data:/app/data
+volumes:
+  data:
