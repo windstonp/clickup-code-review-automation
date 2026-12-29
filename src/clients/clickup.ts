@@ -33,15 +33,22 @@ export class ClickUp {
     this.dryRun = dryRun;
   }
 
-  /** Tasks e subtasks em planning, atribuídas ao dono do token, cujo título contém a tag de review. */
+  /** Reviews a fazer: tasks em planning cujo título contém a tag de review. */
   async findReviewTasks(): Promise<ClickUpTask[]> {
-    const { teamId, listIds, spaceIds, reviewTag, statuses } = this.config;
+    const { reviewTag, statuses } = this.config;
+    const tasks = await this.findMyTasks(statuses.planning);
+    return tasks.filter((task) => task.name.toLowerCase().includes(reviewTag));
+  }
+
+  /** Tasks e subtasks no status dado, atribuídas ao dono do token. */
+  async findMyTasks(status: string): Promise<ClickUpTask[]> {
+    const { teamId, listIds, spaceIds } = this.config;
     const userId = await this.currentUserId();
     const found: ClickUpTask[] = [];
 
     for (let page = 0; ; page++) {
       const query = new URLSearchParams({ page: String(page), subtasks: 'true', include_closed: 'false' });
-      query.append('statuses[]', statuses.planning);
+      query.append('statuses[]', status);
       query.append('assignees[]', String(userId));
       for (const id of listIds) query.append('list_ids[]', id);
       for (const id of spaceIds) query.append('space_ids[]', id);
@@ -54,8 +61,7 @@ export class ClickUp {
     }
 
     return found.filter((task) =>
-      task.name.toLowerCase().includes(reviewTag)
-      && statusOf(task) === statuses.planning
+      statusOf(task) === status
       && task.assignees?.some((assignee) => assignee.id === userId));
   }
 
@@ -85,7 +91,7 @@ export class ClickUp {
     log(`ClickUp ${taskId} -> "${status}"`);
   }
 
-  /** Dono do token: só as tasks atribuídas a ele são revisadas. */
+  /** Dono do token: o serviço só olha as tasks atribuídas a ele. */
   private async currentUserId(): Promise<number> {
     this.userId ??= (await this.get<{ user: { id: number } }>('/user')).user.id;
     return this.userId;
