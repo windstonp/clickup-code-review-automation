@@ -14,6 +14,8 @@ interface Question {
   /** Pasta que o Claude pode ler. */
   cwd: string;
   systemPromptFile?: string;
+  /** Permite alterar arquivos dentro de cwd. Sem isto, é somente leitura. */
+  canEdit?: boolean;
 }
 
 interface CliResult {
@@ -24,7 +26,7 @@ interface CliResult {
   structured_output?: unknown;
 }
 
-/** Claude Code em modo não interativo, somente leitura. */
+/** Claude Code em modo não interativo. Nunca executa comandos nem acessa a web. */
 export class Claude {
   private readonly config: ClaudeConfig;
 
@@ -33,16 +35,16 @@ export class Claude {
   }
 
   /** Faz uma pergunta e devolve a resposta no formato do schema. O chamador garante que T corresponde a ele. */
-  async ask<T>({ step, prompt, schema, cwd, systemPromptFile }: Question): Promise<T> {
+  async ask<T>({ step, prompt, schema, cwd, systemPromptFile, canEdit = false }: Question): Promise<T> {
     const { command, credentials, model, budgetUsd, timeoutMs } = this.config;
     const startedAt = Date.now();
     const args = [
       // Sem --bare: ele remove Grep e Glob, e sem busca não há como auditar as regras existentes.
       // --restricted e --safe-mode já ignoram settings, hooks, CLAUDE.md e MCP vindos do repositório.
       '--restricted', '--safe-mode', '-p',
-      '--tools', 'Read,Grep,Glob',
+      '--tools', canEdit ? 'Read,Grep,Glob,Edit,Write' : 'Read,Grep,Glob',
       '--strict-mcp-config',
-      '--permission-mode', 'dontAsk',
+      '--permission-mode', canEdit ? 'acceptEdits' : 'dontAsk',
       '--no-session-persistence',
       '--model', model,
       '--max-budget-usd', String(budgetUsd),
