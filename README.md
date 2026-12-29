@@ -19,6 +19,20 @@ Se a task tiver mais de um PR, só conclui quando todos forem aprovados. Se algu
 "in progress" para outro status, o serviço para de acompanhá-la. Voltar para planning recomeça.
 PR em rascunho espera ser publicado. PR mesclado sem aprovação do serviço fica para conferência manual.
 
+## Correção dos seus PRs
+
+Para as suas demandas em **code review** (`STATUS_CODE_REVIEW`), o serviço trata o que os revisores comentam no PR:
+
+1. Pega as threads abertas em que a última mensagem não é sua. Se você já respondeu, ele não interfere.
+2. Uma análise somente leitura verifica se cada comentário aponta um problema real:
+   - **procede**: um agente corrige, o serviço envia um commit à branch do PR e responde com a verificação, a correção e o commit
+   - **não procede**: responde o motivo, sem mudar o código
+   - **pergunta, preferência ou decisão de produto**: não responde; avisa no log que precisa de você
+3. O revisor confere, resolve a thread e aprova. O merge continua com você.
+
+Só mexe em PR **criado pelo dono do `ADO_PAT`**, e nunca usa push forçado. Depois de 3 respostas automáticas na mesma
+thread, para e deixa com você. **O agente não compila nem roda os testes do projeto**: confira a pipeline do PR.
+
 ## Credenciais
 
 | Variável | Onde obter |
@@ -29,8 +43,9 @@ PR em rascunho espera ser publicado. PR mesclado sem aprovação do serviço fic
 | `ADO_PAT` | Azure DevOps, Personal access tokens, escopo **Code: Read & write** |
 | `ANTHROPIC_API_KEY` | Claude Console (ou `CLAUDE_CODE_OAUTH_TOKEN`, de `claude setup-token`) |
 
-Use uma **conta de serviço** no Azure. É ela que comenta e aprova; com a sua conta, as aprovações saem
-no seu nome e suas respostas nas threads são ignoradas, por parecerem do próprio serviço.
+O serviço comenta, aprova e envia commits como o dono do `ADO_PAT`. A correção dos seus PRs exige que o PAT seja **seu**.
+Se usar só o review, prefira uma conta de serviço: com a sua, as aprovações saem no seu nome e suas respostas nas
+threads são ignoradas, por parecerem do próprio serviço.
 
 ## Rodar
 
@@ -44,7 +59,7 @@ Depois de mudar o `.env`, rode `docker compose up -d` de novo. O `docker compose
 
 Sem Docker: Node 22.18+, git e `npm install -g @anthropic-ai/claude-code@2.1.358`, depois `npm start`.
 
-`DRY_RUN=true` faz o review de verdade (e consome créditos do Claude), mas só mostra no log o que faria.
+`DRY_RUN=true` faz os reviews e as correções de verdade (e consome créditos do Claude), mas só mostra no log o que faria.
 Cada task é simulada uma vez. Quando estiver satisfeito, mude para `false` e rode `docker compose up -d`.
 
 ## Webhook (opcional)
@@ -61,7 +76,7 @@ cobre eventos perdidos. Mudanças no PR são sempre percebidas pela consulta.
 
 ## Segurança
 
-- O Claude só lê arquivos: não executa o código do PR, não acessa a web nem recebe os tokens do ClickUp e do Azure.
+- O Claude só lê arquivos (e, na correção, edita os da pasta temporária): não executa o código do PR, não acessa a web nem recebe os tokens do ClickUp e do Azure.
 - Erro, tempo esgotado ou análise incompleta nunca aprovam. Commit enviado durante o review também impede a aprovação.
 - Quem escreve o código do PR pode tentar influenciar o revisor com texto no próprio código. As instruções
   mandam ignorar isso, mas a proteção não é absoluta. Em branches críticas, mantenha um revisor humano obrigatório.
@@ -95,6 +110,7 @@ src/
     publisher.ts            envia ao PR o que está pendente, sem duplicar
     comments.ts             textos dos comentários
     state.ts                o que fica salvo em disco
+  fixes/                    correção dos seus PRs: fix-flow.ts é o fluxo
   clients/                  ClickUp, Azure DevOps, Claude e leitura de links de PR
   shared/                   log, HTTP e execução de programas
 prompts/code-review.md      o roteiro de review do time
