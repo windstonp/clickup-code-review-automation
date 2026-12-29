@@ -8,6 +8,8 @@ import { pickEnv, runCommand } from '../shared/run-command.ts';
 /** Pasta temporária com pr/, base/ e contexto/. É tudo o que o Claude enxerga. */
 export interface Workspace {
   dir: string;
+  /** Metadados git de pr/. Usado no lugar de pr/.git, que o agente de correção poderia alterar. */
+  gitDir: string;
   commit: string;
   changedFiles: string[];
 }
@@ -44,6 +46,8 @@ export class WorkspaceFactory {
       await git('worktree', 'add', '--quiet', '--detach', path.join(dir, 'pr'), commit);
       await git('worktree', 'add', '--quiet', '--detach', path.join(dir, 'base'), base);
 
+      const gitDir = (await this.git('-C', path.join(dir, 'pr'), 'rev-parse', '--absolute-git-dir')).trim();
+
       const changedFiles = (await git('diff', '--name-only', '-z', base, commit)).split('\0').filter(Boolean);
       const contextDir = path.join(dir, 'contexto');
       fs.mkdirSync(contextDir);
@@ -51,11 +55,31 @@ export class WorkspaceFactory {
       fs.writeFileSync(path.join(contextDir, 'diff.patch'), await git('diff', '--no-ext-diff', '--no-textconv', base, commit));
       fs.writeFileSync(path.join(contextDir, 'commits.txt'), await git('log', '--format=%h %an: %s%n%b', `${base}..${commit}`));
 
-      await use({ dir, commit, changedFiles });
+      await use({ dir, gitDir, commit, changedFiles });
     } finally {
       fs.rmSync(dir, { recursive: true, force: true });
       await git('worktree', 'prune').catch(() => {});
     }
+  }
+
+  /** Prepara para commit o que foi alterado em pr/ e devolve o diff. Vazio = nada mudou. */
+  async stageChanges(workspace: Workspace): Promise<string> {
+    await this.gitInPr(workspace, 'add', '--all');
+    return this.gitInPr(workspace, 'diff', '--cached', '--no-ext-diff', '--no-textconv');
+  }
+
+  /** Faz o commit do que foi preparado e envia à branch do PR. Devolve o commit. */
+  async pushChanges(workspace: Workspace, pr: PullRequestRef, details: PullRequest, message: string): Promise<string> {
+    const { displayName, uniqueName } = details.createdBy;
+    await this.gitInPr(workspace, '-c', `user.name=${displayName}`, '-c', `user.email=${uniqueName}`, 'commit', '--quiet', '-m', message);
+    const commit = (await this.gitInPr(workspace, 'rev-parse', 'HEAD')).trim();
+    // Sem --force: se alguém enviou um commit nesse meio-tempo, o Azure recusa.
+    await this.gitInPr(workspace, 'push', '--quiet', this.azure.cloneUrl(pr), `${commit}:${details.sourceRefName}`);
+    return commit;
+  }
+
+  private gitInPr(workspace: Workspace, ...args: string[]): Promise<string> {
+    return this.git('--git-dir', workspace.gitDir, '--work-tree', path.join(workspace.dir, 'pr'), ...args);
   }
 
   /** Cópia local do repositório, reaproveitada entre análises para baixar só o que mudou. */
@@ -66,6 +90,9 @@ export class WorkspaceFactory {
       fs.mkdirSync(mirror, { recursive: true });
       await this.git('init', '--bare', '--quiet', mirror);
     }
+    // Arquivos byte a byte, sem converter fim de linha: senão um commit de correção mudaria arquivos que ninguém tocou.
+    fs.mkdirSync(path.join(mirror, 'info'), { recursive: true });
+    fs.writeFileSync(path.join(mirror, 'info', 'attributes'), '* -text !eol !filter !ident !working-tree-encoding\n');
     return mirror;
   }
 
