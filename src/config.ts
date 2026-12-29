@@ -8,7 +8,7 @@ export interface ClickUpConfig {
   spaceIds: string[];
   webhookSecret: string;
   reviewTag: string;
-  statuses: { planning: string; inProgress: string; complete: string };
+  statuses: { planning: string; inProgress: string; complete: string; codeReview: string };
 }
 
 export interface AzureConfig {
@@ -80,6 +80,7 @@ function loadClickUpConfig(): ClickUpConfig {
       planning: optional('STATUS_PLANNING', 'planning').toLowerCase(),
       inProgress: optional('STATUS_IN_PROGRESS', 'in progress').toLowerCase(),
       complete: optional('STATUS_COMPLETE', 'complete').toLowerCase(),
+      codeReview: optional('STATUS_CODE_REVIEW', 'code review').toLowerCase(),
     },
   };
 }
