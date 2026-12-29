@@ -19,11 +19,20 @@ export interface PullRequest {
   targetRefName: string;
   lastMergeSourceCommit?: { commitId: string };
   forkSource?: unknown;
+  /** uniqueName é o e-mail. */
+  createdBy: { id: string; displayName: string; uniqueName: string };
 }
 
 export interface Thread {
   id: number;
+  status?: string;
   isDeleted?: boolean;
+  threadContext?: {
+    filePath?: string;
+    rightFileStart?: { line: number };
+    /** Presente quando o comentário está em uma linha removida. */
+    leftFileStart?: { line: number };
+  } | null;
   comments?: ThreadComment[];
 }
 
