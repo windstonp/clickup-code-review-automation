@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { ME, startFakeServices } from './support/fake-services.ts';
+import { ME, PR_LINK, startFakeServices } from './support/fake-services.ts';
 
 test('fluxo completo: aponta, acompanha, confirma, aprova e conclui', async (t) => {
   const services = await startFakeServices(t);
@@ -71,6 +71,14 @@ test('resposta de uma pessoa provoca nova verificação', async (t) => {
   await services.runCycle();
   await services.runCycle();
   assert.deepEqual(received, [['dev: já tratado em outro lugar']], 'verifica uma vez só');
+});
+
+test('dois PRs com o mesmo código recebem um review só', async (t) => {
+  const services = await startFakeServices(t);
+  services.tasks.pai.description += ` e ${PR_LINK.replace(/7$/, '8')}`;
+  await services.runCycle();
+  assert.deepEqual(services.app.state.tasks.rev.prs.map((pr) => pr.id), [7]);
+  assert.equal(services.written.threads.length, 1);
 });
 
 test('erro do Claude não aprova', async (t) => {
