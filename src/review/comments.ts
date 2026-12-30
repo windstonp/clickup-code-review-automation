@@ -15,9 +15,7 @@ export function findingComment(item: ReviewItem): string {
 
   return `### ${SEVERITY_ICON[item.severidade]} ${item.bug ? 'BUG/FALHA — ' : ''}${item.severidade}: ${item.titulo}
 
-${details}
-
-_Code review automático · ${item.id}_`;
+${details}`;
 }
 
 export const fixedReply = (evidence: string) => `✅ **Corrigido.** ${evidence}`;
@@ -27,5 +25,5 @@ export const withdrawnReply = (evidence: string) => `☑️ **Apontamento retira
 export function approvalComment(pr: TrackedPullRequest, commit: string): string {
   const fixed = pr.items.filter((item) => item.status === 'corrigido').length;
   const summary = `Commit analisado: \`${commit.slice(0, 8)}\`.${fixed ? ` Itens corrigidos: ${fixed}.` : ''}`;
-  return `✅ **Code review concluído: nenhum item pendente.**\n\n${summary}\n\n_Code review automático_`;
+  return `✅ **Code review concluído: nenhum item pendente.**\n\n${summary}`;
 }
