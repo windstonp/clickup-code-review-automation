@@ -34,6 +34,7 @@ test('verifica cada comentário, corrige o que procede e responde', async (t) =>
   assert.equal(services.git('diff', '--name-only', before, 'feature'), 'app.js');
   assert.match(answers(services, real)[0], new RegExp(`Corrigido.*${branchHead(services).slice(0, 8)}[^]*o apontamento procede[^]*troquei o valor`));
   assert.match(answers(services, wrong)[0], /não procede/);
+  assert.doesNotMatch(answers(services, real)[0] + answers(services, wrong)[0], /automática/, 'sem assinatura');
   assert.deepEqual(answers(services, question), [], 'dúvida fica para o usuário');
   assert.deepEqual(answers(services, resolved), []);
   assert.deepEqual(answers(services, answered), ['vou ver']);
@@ -119,5 +120,5 @@ test('para depois de três respostas automáticas na mesma thread', async (t) =>
     await services.app.fixes.runCycle();
     services.replyAs('bryan', thread, `falso ${round}`);
   }
-  assert.equal(answers(services, thread).filter((content) => content.includes('_Correção automática_')).length, 3);
+  assert.equal(answers(services, thread).filter((content) => content.includes('não procede')).length, 3);
 });

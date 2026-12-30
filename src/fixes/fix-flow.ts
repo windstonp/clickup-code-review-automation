@@ -9,12 +9,12 @@ import { errorMessage, log, logFailure, logOnce } from '../shared/log.ts';
 import { failureFor, mustWait, registerFailure } from '../shared/retry.ts';
 import { checkPrompt, fixPrompt } from './prompts.ts';
 import type { ConfirmedComment, ReviewComment } from './prompts.ts';
-import { fixedReply, rejectedReply, SIGNATURE } from './replies.ts';
+import { fixedReply, rejectedReply } from './replies.ts';
 import { CHECK_SCHEMA, FIX_SCHEMA } from './schemas.ts';
 import type { CheckAnswer, FixAnswer } from './schemas.ts';
 
 /** Depois disso a conversa fica com as pessoas. Evita dois serviços se respondendo sem fim. */
-const MAX_REPLIES_PER_THREAD = 3;
+const MAX_ROUNDS_PER_THREAD = 3;
 
 interface FixFlowDeps {
   config: Config;
@@ -105,8 +105,9 @@ export class FixFlow {
 
       const key = `${thread.id}.${last.id}`;
       if (progress.handled.includes(key)) continue;
-      if (messages.filter((message) => message.content?.includes(SIGNATURE)).length >= MAX_REPLIES_PER_THREAD) {
-        logOnce(`PR ${pr.id}, thread ${thread.id}: limite de respostas automáticas atingido; responda você`);
+      const rounds = progress.handled.filter((handledKey) => handledKey.startsWith(`${thread.id}.`)).length;
+      if (rounds >= MAX_ROUNDS_PER_THREAD) {
+        logOnce(`PR ${pr.id}, thread ${thread.id}: já foi tratada ${rounds} vezes; responda você`);
         continue;
       }
       pending.push({ threadId: thread.id, lastCommentId: last.id, key, comment: toReviewComment(thread, messages) });

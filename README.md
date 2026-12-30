@@ -31,8 +31,8 @@ Para as suas demandas em **code review** (`STATUS_CODE_REVIEW`), o serviço trat
    - **pergunta, preferência ou decisão de produto**: não responde; avisa no log que precisa de você
 3. O revisor confere, resolve a thread e aprova. O merge continua com você.
 
-Só mexe em PR **criado pelo dono do `ADO_PAT`**, e nunca usa push forçado. Depois de 3 respostas automáticas na mesma
-thread, para e deixa com você. **O agente não compila nem roda os testes do projeto**: confira a pipeline do PR.
+Só mexe em PR **criado pelo dono do `ADO_PAT`**, e nunca usa push forçado. Depois de tratar a mesma thread 3 vezes,
+para e deixa com você. **O agente não compila nem roda os testes do projeto**: confira a pipeline do PR.
 
 ## Credenciais
 
