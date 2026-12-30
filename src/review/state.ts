@@ -6,7 +6,7 @@ import type { Finding } from './schemas.ts';
 
 /** Um apontamento já validado, acompanhado até ser resolvido no PR. */
 export interface ReviewItem extends Finding {
-  /** Vai no texto do comentário; é como o serviço reconhece a própria thread. */
+  /** Identifica o item nas perguntas ao Claude. */
   id: string;
   status: 'aberto' | 'corrigido' | 'nao_procede';
   /** Se o comentário pode ficar preso à linha do código. */

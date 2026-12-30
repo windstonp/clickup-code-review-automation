@@ -28,9 +28,10 @@ export class Publisher {
     const threads = await this.azure.getThreads(pr);
     for (const item of unpublished) {
       // Se o serviço caiu entre criar a thread e gravar o id, ela já existe: não duplicar.
-      const existing = threads.find((thread) => thread.comments?.[0]?.content?.includes(item.id));
+      const content = findingComment(item);
+      const existing = threads.find((thread) => thread.comments?.[0]?.content?.trim() === content.trim());
       item.threadId = existing?.id ?? await this.azure.createThread(pr, {
-        content: findingComment(item),
+        content,
         location: item.inline ? { file: item.arquivo, line: item.linha } : undefined,
       });
       this.state.save();
