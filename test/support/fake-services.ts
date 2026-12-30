@@ -15,6 +15,8 @@ export const PR_LINK = 'https://dev.azure.com/acme/Meu%20Projeto/_git/loja/pullr
 export const ME = 42;
 
 const PR_ROUTE = '/ado/Meu Projeto/_apis/git/repositories/loja/pullRequests/7';
+/** Outro PR da mesma branch, para outro destino. Só pode ser lido. */
+const TWIN_PR_ROUTE = PR_ROUTE.replace(/7$/, '8');
 const LINK_COMMENT = { date: '1', id: 'c1', comment_text: 'PR aqui', comment: [{ text: 'PR aqui', attributes: { link: PR_LINK } }] };
 
 interface Options {
@@ -77,7 +79,7 @@ export async function startFakeServices(t: TestContext, { linkOn = 'parent', dry
   function answerAzure(method: string, route: string, body: any): unknown {
     const { threads, votes } = written;
     if (route === '/ado/_apis/connectionData') return { authenticatedUser: { id: 'bot' } };
-    if (route === PR_ROUTE) return pr;
+    if (route === PR_ROUTE || route === TWIN_PR_ROUTE) return pr;
     if (route === `${PR_ROUTE}/reviewers/bot`) {
       votes.push(body.vote);
       return {};
