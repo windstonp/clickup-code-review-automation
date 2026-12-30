@@ -15,7 +15,8 @@
 6. Com tudo corrigido, roda mais um review completo com a mesma checagem. Achou algo, volta ao passo 5.
 7. Sem mais nada: **approve** no PR e task em **complete**.
 
-Se a task tiver mais de um PR, só conclui quando todos forem aprovados. Se alguém mudar a task de
+Se a task tiver mais de um PR, só conclui quando todos forem aprovados. PRs com o mesmo código (uma branch, vários
+destinos) recebem um review só, no primeiro link; os outros não são comentados nem aprovados. Se alguém mudar a task de
 "in progress" para outro status, o serviço para de acompanhá-la. Voltar para planning recomeça.
 PR em rascunho espera ser publicado. PR mesclado sem aprovação do serviço fica para conferência manual.
 
