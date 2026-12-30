@@ -1,4 +1,4 @@
-import type { AzureDevOps } from '../clients/azure-devops.ts';
+import type { AzureDevOps, PullRequestRef } from '../clients/azure-devops.ts';
 import { statusOf } from '../clients/clickup.ts';
 import type { ClickUp } from '../clients/clickup.ts';
 import type { Config } from '../config.ts';
@@ -40,7 +40,7 @@ export class TaskFlow {
   private async start(taskId: string): Promise<void> {
     const { config, clickup, azure, state } = this.deps;
     const task = await clickup.getTask(taskId);
-    const prs = await findActivePullRequests(task, clickup, azure);
+    const prs = await this.skipTwins(await findActivePullRequests(task, clickup, azure));
     if (!prs.length) return log(`Task ${taskId} aguardando link de PR ativo: ${task.name}`);
 
     // Se a task voltou para planning, mantém os itens já comentados para não duplicar.
@@ -78,6 +78,19 @@ export class TaskFlow {
       await clickup.setStatus(taskId, statuses.complete);
       this.stopTracking(task);
     }
+  }
+
+  /** A mesma branch pode ter um PR por destino. Revisa só o primeiro, para não comentar tudo em dobro. */
+  private async skipTwins(prs: PullRequestRef[]): Promise<PullRequestRef[]> {
+    const firstByCode = new Map<string, PullRequestRef>();
+    for (const pr of prs) {
+      const { lastMergeSourceCommit } = await this.deps.azure.getPullRequest(pr);
+      const code = `${pr.project}/${pr.repo}@${lastMergeSourceCommit?.commitId ?? pr.id}`.toLowerCase();
+      const first = firstByCode.get(code);
+      if (first) log(`PR ${pr.id} tem o mesmo código do PR ${first.id}: não será revisado nem aprovado pelo serviço`);
+      else firstByCode.set(code, pr);
+    }
+    return [...firstByCode.values()];
   }
 
   private stopTracking(task: TrackedTask): void {
