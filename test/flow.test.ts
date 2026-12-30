@@ -10,6 +10,7 @@ test('fluxo completo: aponta, acompanha, confirma, aprova e conclui', async (t) 
   assert.deepEqual(statuses, ['in progress']);
   assert.equal(threads.length, 1, 'o falso positivo não é comentado');
   assert.match(threads[0].comments![0].content!, /BUG\/FALHA — ALTO: Preço zerado/);
+  assert.doesNotMatch(threads[0].comments![0].content!, /automático|CR-/, 'sem assinatura');
   assert.equal(threads[0].threadContext!.filePath, '/app.js');
 
   await services.runCycle();
@@ -28,6 +29,7 @@ test('fluxo completo: aponta, acompanha, confirma, aprova e conclui', async (t) 
   assert.deepEqual(votes, [10]);
   assert.deepEqual(statuses, ['in progress', 'complete']);
   assert.match(threads[1].comments![0].content!, /nenhum item pendente/);
+  assert.doesNotMatch(threads[1].comments![0].content!, /automático/);
 
   await services.runCycle();
   assert.deepEqual(votes, [10]);
